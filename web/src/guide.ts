@@ -57,12 +57,23 @@ export class GuideView {
       ),
       this.body,
     );
+    // the store is re-read every 20–30 s; redraw only on a real change, or a half-filled form gets wiped
+    let seenPrefs = "", seenGuides = "";
     db.doc("prefs/sam").onSnapshot(
-      (d: { exists: boolean; data(): Prefs }) => { this.prefs = d.exists ? d.data() : null; this.render(); },
-      () => { this.prefs = null; this.render(); },
+      (d: { exists: boolean; data(): Prefs }) => {
+        const p = d.exists ? d.data() : null, k = JSON.stringify(p);
+        if (k === seenPrefs && this.prefs !== undefined) return;
+        seenPrefs = k; this.prefs = p; this.render();
+      },
+      () => { if (this.prefs === undefined) { this.prefs = null; this.render(); } },
     );
     db.collection("guides").orderBy("createdAt", "desc").limit(20).onSnapshot(
-      (snap: { docs: { data(): Guide }[] }) => { this.guides = snap.docs.map((d) => d.data()).filter((g) => g && Array.isArray(g.sections)); this.render(); },
+      (snap: { docs: { data(): Guide }[] }) => {
+        const g = snap.docs.map((d) => d.data()).filter((g) => g && Array.isArray(g.sections)), k = JSON.stringify(g);
+        if (k === seenGuides) return;
+        seenGuides = k; this.guides = g;
+        if (this.prefs && !this.editing) this.render(); // never redraw over the questions
+      },
       () => {},
     );
   }

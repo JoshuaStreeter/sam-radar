@@ -18,17 +18,20 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface PollDeps { store: Store; env: Env; airports: AirportRow[]; fetch?: Fetch; now?: number; /** her calendar file, loaded once if none was uploaded yet */ seedIcs?: string }
 
+/** why the last fetch came back empty — shows up in the poll log so a blocked feed is visible */
+let lastFail = "";
 async function fetchJson(f: Fetch, url: string, headers: Record<string, string> = UA): Promise<unknown | null> {
   try {
     const r = await f(url, { headers, signal: AbortSignal.timeout(12_000) });
-    if (!r.ok) return null;
+    if (!r.ok) { lastFail = `HTTP ${r.status}`; return null; }
     const buf = new Uint8Array(await r.arrayBuffer());
     if (buf[0] === 0x1f && buf[1] === 0x8b) {
       const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
       return JSON.parse(await new Response(s).text());
     }
     return JSON.parse(new TextDecoder().decode(buf));
-  } catch {
+  } catch (e) {
+    lastFail = String((e as Error)?.message ?? e).slice(0, 80);
     return null;
   }
 }
@@ -41,10 +44,10 @@ async function ingestTail(d: Required<Pick<PollDeps, "store" | "fetch" | "now">>
   const hex = nNumberToHex(tail);
   if (!hex) return { type: null, pts: [] };
   const sub = hex.slice(-2);
-  const [trace, live] = await Promise.all([
-    fetchJson(f, `https://globe.adsb.lol/data/traces/${sub}/trace_full_${hex}.json`),
-    fetchJson(f, `https://api.adsb.lol/v2/hex/${hex}`),
-  ]);
+  const trace = await fetchJson(f, `https://globe.adsb.lol/data/traces/${sub}/trace_full_${hex}.json`);
+  if (!trace) log.push(`${tail}: trace empty (${lastFail})`);
+  const live = await fetchJson(f, `https://api.adsb.lol/v2/hex/${hex}`);
+  if (!live) log.push(`${tail}: live empty (${lastFail})`);
   const t = trace ? parseTrace(trace) : { pts: [], type: null };
   const l = live ? parseLive(live) : { pt: null, type: null };
   const incoming = l.pt ? [...t.pts, l.pt] : t.pts;
@@ -61,7 +64,7 @@ async function ingestTail(d: Required<Pick<PollDeps, "store" | "fetch" | "now">>
     const h = await fetchJson(f, `https://globe.adsb.lol/globe_history/${ymd(day)}/traces/${sub}/trace_full_${hex}.json`);
     const hp = h ? thin(parseTrace(h).pts) : [];
     old.push(...hp);
-    log.push(`${tail}: backfill ${ymd(day)} +${hp.length}`);
+    log.push(`${tail}: backfill ${ymd(day)} +${hp.length}${h ? "" : ` (${lastFail})`}`);
   }
   bf[tail] = day;
   await store.set("kv/backfill", bf);
