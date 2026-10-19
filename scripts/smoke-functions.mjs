@@ -1,0 +1,26 @@
+// Runs the bundled Netlify functions in-process against an in-memory blob store and a fake internet.
+import { build } from "esbuild";
+import { writeFileSync, readFileSync } from "node:fs";
+const out = "/tmp/claude-0/fnsmoke";
+await build({ entryPoints: ["netlify/functions/api.mts", "netlify/functions/poll.mts"], bundle: true, platform: "node", format: "esm", target: "node20", outdir: out, alias: { "@netlify/blobs": "./tests/stubs/blobs.ts" }, logLevel: "error" });
+process.env.FRIENDS_PASS = "pass"; process.env.ADMIN_PIN = "1234"; process.env.NTFY_TOPIC = "t"; process.env.REQUEST_TOPIC = "r";
+const calls = [];
+globalThis.fetch = async (url, init) => { calls.push(String(url)); if (String(url).includes("ntfy")) return new Response("ok"); return new Response("", { status: 404 }); };
+const api = (await import(out + "/api.js")).default;
+const pollFn = (await import(out + "/poll.js")).default;
+const ctx = { ip: "9.9.9.9" };
+const call = async (path, init = {}, headers = {}) => { const r = await api(new Request("https://x.test" + path, { ...init, headers: { "content-type": "application/json", ...headers } }), ctx); return [r.status, await r.json()]; };
+console.log("poll (standalone bundle):", (await (await pollFn()).json()).log.length, "log lines");
+console.log("poll via api:", (await call("/api/poll", { method: "POST" }, { "x-sam-pass": "pass", "x-sam-admin": "1234" }))[1].log.join(" | "));
+console.log("no pass:", await call("/api"));
+console.log("friend snapshot:", JSON.stringify(await call("/api", {}, { "x-sam-pass": "pass" })).slice(0, 300));
+console.log("research brief:", JSON.stringify(await call("/api/research")));
+console.log("db as friend:", await call("/api/db?doc=prefs/sam", {}, { "x-sam-pass": "pass" }));
+console.log("prefs set:", await call("/api/db", { method: "POST", body: JSON.stringify({ doc: "prefs/sam", data: { loves: ["Dogs"], updatedAt: 1 } }) }, { "x-sam-pass": "pass", "x-sam-admin": "1234" }));
+console.log("prefs get:", await call("/api/db?doc=prefs/sam", {}, { "x-sam-pass": "pass", "x-sam-admin": "1234" }));
+console.log("calendar:", await call("/api", { method: "POST", body: JSON.stringify({ action: "calendar", ics: readFileSync("seed/sam-schedule.ics", "utf8") }) }, { "x-sam-pass": "pass", "x-sam-admin": "1234" }));
+console.log("request:", await call("/api", { method: "POST", body: JSON.stringify({ action: "request", body: "Make it pink" }) }, { "x-sam-pass": "pass", "x-sam-admin": "1234" }));
+const admin = (await call("/api", {}, { "x-sam-pass": "pass", "x-sam-admin": "1234" }))[1];
+console.log("admin sees requests:", admin.requests?.length, "rotation:", JSON.stringify(admin.settings.rotation));
+console.log("drop guide (no current stop):", await call("/api/research", { method: "POST", body: JSON.stringify({ icao: "PHOG", guide: { sections: [] } }) }));
+console.log("ntfy pinged:", calls.filter((c) => c.includes("ntfy")).length);

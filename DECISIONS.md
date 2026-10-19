@@ -1,0 +1,11 @@
+# Decisions (made unattended, 2026-09-23)
+- Hosting: this cloud session could not reach Netlify's deploy API, so the page ships as a claude.ai artifact plus a standalone HTML file; the live backend runs on Josh's existing Supabase project (free-tier cap of 2 projects, so a private `samradar` schema in the Home Turf project).
+- Data source: adsb.lol only. airplanes.live returns 403 to datacenter IPs. FlightAware/FR24 are never scraped.
+- History: adsb.lol globe trace files (trace_full + globe_history) give complete tracks, so legs are recomputed from stored points each poll instead of a fragile incremental state machine. Rotation history backfills two days per poll.
+- Globe: d3-geo orthographic on canvas (no tile server) — works offline, same renderer powers postcards and the reel.
+- Airports: OurAirports large/medium/small with a hard runway ≥ 4,500 ft and a 4-letter code (6,256). Same filter in the SQL loader and scripts/build-airports.mjs.
+- Leg ids use a hash of the tail, never the registration.
+- Rotation start defaults to 7 days before first run; home date is unset until Sam/Josh sets it in Crew Mode.
+- Derby, Landing Mail and settings live in Supabase for both front ends; artifact guests (view-only by platform rules) can read but not write.
+- No service worker/PWA install: artifacts can't register one and the standalone file stays a single file.
+- US states from us-atlas give "Over Kansas" naming; oceans/seas use hand-drawn boxes.
