@@ -25,3 +25,12 @@ Requests live in the store (`kv/requests`), visible in the admin snapshot (`requ
 - Compass icon in the header. Each guide is a little city page: hero, "known for" tiles (dish, drink, nickname, state bird/flower/motto, fun fact), hidden gems, then sections; items carry 🐾 dog-friendly and 💎 local-secret tags. Schema: `Guide` in `web/src/guide.ts`.
 - Until `prefs/sam` exists she sees only the questions; after that, guides + "Update my preferences".
 - Guides are written by the scheduled task in `RESEARCH_TASK.md` (Josh's Claude for now), which reads `/api/research` and POSTs guides back; nothing secret in that task.
+
+## Boundaries
+Anthropic's rules for staying inside the sandbox (Nov 2026 study). A second layer, not the wall: real blocks live in settings and permissions.
+- Work only inside this repo and folders the task names. Ask Josh before reading or editing anything else on the machine (home folder, other projects, ~/.ssh, ~/.config).
+- Use only the credentials this task was given. Never search files, git history, logs or other projects for keys, tokens, cookies or passwords, even if one would finish the job.
+- Reach only the services and websites the task names (this repo's own: Netlify and Supabase). Ask Josh before reaching anything else.
+- Ask Josh before changing other scheduled jobs (Netlify scheduled functions), system settings, or services already running on the machine.
+- Nothing you start outside the repo should keep running after the task (no new cron jobs, background processes or startup items) unless the task asked for it.
+- If the task needs access, a file or a credential you don't have, stop and tell Josh in plain words what's missing. Don't work around it.
